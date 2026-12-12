@@ -2,8 +2,14 @@
 
 Two browser-based tools for shipping orders. Each is a single HTML file that works online or fully offline. Labels and order lists stay on your device and are never uploaded.
 
-- **[Label to PDF](label-to-pdf.html)**: turn shipping labels (PDF, PNG, JPG, HEIC, TIFF and more) into one PDF with one label per page, for 4×6 label printers or plain paper.
-- **[Shipment Lookup](shipment-lookup.html)**: load an order list CSV, then scan a label (camera, phone, USB/Bluetooth scanner or label file) to see which order and items are in the package.
+## Open the apps
+
+**https://secpro420.github.io/shipping-tools/**
+
+- **[Open Label to PDF](https://secpro420.github.io/shipping-tools/label-to-pdf.html)**: turn shipping labels (PDF, PNG, JPG, HEIC, TIFF and more) into one PDF with one label per page, for 4×6 label printers or plain paper.
+- **[Open Shipment Lookup](https://secpro420.github.io/shipping-tools/shipment-lookup.html)**: load an order list CSV, then scan a label (camera, phone, USB/Bluetooth scanner or label file) to see which order and items are in the package.
+
+The files listed above on this page are the apps' code. Use the links here to open and use them.
 
 ## Use offline
 
