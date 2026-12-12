@@ -24,4 +24,5 @@ These open-source libraries are built into the HTML files so the tools work offl
 - [heic2any](https://github.com/alexcorvi/heic2any) 0.0.4 (MIT), which includes libheif (LGPL-3.0)
 - [UTIF.js](https://github.com/photopea/UTIF.js) 3.1.0 (MIT)
 - [pako](https://github.com/nodeca/pako) 2.1.0 (MIT and Zlib)
-- [ZXing for JS](https://github.com/zxing-js/library) 0.21.3 (Apache-2.0)
+- [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) 3.1.8 (MIT), built from [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) (Apache-2.0)
+- [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 with tesseract.js-core 7.0.0 and English data from @tesseract.js-data/eng 1.0.0 (Apache-2.0)
