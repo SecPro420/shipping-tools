@@ -105,6 +105,7 @@ th{color:var(--mute);font-weight:600}
 <div class="btns">
 <button id="cam" type="button">Use camera</button>
 <button id="snap" type="button">Take photo</button>
+<p id="camnote" class="note" hidden>The camera can't be used inside claude.ai on a computer. To scan with your camera, <a href="https://secpro420.github.io/shipping-tools/shipment-lookup.html" target="_blank" rel="noopener">open Shipment Lookup on GitHub</a> (or the copy in your Documents folder), then click Take photo → Capture.</p>
 <input type="file" id="photo" class="hid" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
 <label class="btn">Scan from file<input type="file" id="file" class="hid" accept="image/*,application/pdf,.pdf" multiple></label>
 </div>
@@ -668,6 +669,7 @@ $('#photo').onchange=e=>{scanFiles(e.target.files);e.target.value=''};
 let framed=false;try{framed=window.self!==window.top}catch(e){framed=true}
 const touch=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
 if(framed)$('#cam').hidden=true;
+if(framed&&!touch){$('#snap').hidden=true;$('#camnote').hidden=false}
 $('#snap').onclick=()=>{
   if(framed||touch){$('#photo').click();return}
   if(!stream)startCam('photo');else camStatus('Hold the label steady, then click Capture.');
