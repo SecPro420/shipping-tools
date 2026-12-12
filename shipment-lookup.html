@@ -271,7 +271,7 @@ function show(code,t){
   if(!cur){el.innerHTML=`<div class="ship"><span class="pill">Ready</span><h3>Scan a label</h3><p class="note">The order and items in the package show here.</p></div>`;return}
   const keys=lookup(code).filter(k=>ships.has(k));
   el.innerHTML=`<p class="meta">Scanned ${esc(code)} at ${esc(tm(t))}${keys.length>1?` · ${keys.length} shipments match`:''}</p>`+
-    (keys.length?keys.map(shipHTML).join(''):`<article class="ship miss"><span class="pill">Not found</span><h3>${esc(code)}</h3><p class="note">This code isn't in your order list. Check that the list is up to date and that the tracking and order columns are set under Match columns.</p></article>`);
+    (keys.length?keys.map(shipHTML).join(''):`<article class="ship miss"><span class="pill">Not found</span><h3>${esc(code)}</h3><p class="note">${!L?'No order list is loaded yet. Click <b>Load order list (CSV)</b> and choose your order export, then scan again.':L.sample?'You\'re still using the <b>sample orders</b>, which only contain made-up tracking numbers. Click <b>Load order list (CSV)</b> and choose your own order export, then scan again.':'This code isn\'t in your order list. Check that the list is up to date and that the tracking and order columns are set under Match columns.'}</p></article>`);
 }
 function renderHist(){
   $('#hlist').innerHTML=H.length?H.map((h,i)=>{const keys=lookup(h.code).filter(k=>ships.has(k)),s=keys[0]&&ships.get(keys[0]);
@@ -341,7 +341,9 @@ const busy=t=>{const b=$('#busy');b.textContent=t;b.hidden=!t};
 function hints(){
   const Z=window.ZXing,h=new Map(),F=Z.BarcodeFormat;
   h.set(Z.DecodeHintType.TRY_HARDER,true);
-  h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[F.CODE_128,F.CODE_39,F.CODE_93,F.CODABAR,F.ITF,F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.QR_CODE,F.DATA_MATRIX,F.PDF_417,F.AZTEC]);
+  // Only formats used on shipping labels and products. Codabar, ITF and Code 93 are left out:
+  // they produce false reads from posters, blinds and other patterns in a camera picture.
+  h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[F.CODE_128,F.CODE_39,F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.QR_CODE,F.DATA_MATRIX,F.PDF_417,F.AZTEC]);
   return h;
 }
 function decodeAll(cv){
@@ -408,7 +410,18 @@ document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer.files];const csv=fs.find(f=>/\.(csv|tsv|txt)$/i.test(f.name));if(csv){const dt=new DataTransfer();dt.items.add(csv);$('#csv').files=dt.files;$('#csv').dispatchEvent(new Event('change'))}else scanFiles(fs)});
 
 // camera
-let reader=null,last='',lastAt=0;
+let reader=null,last='',lastAt=0,cand='',candN=0,candAt=0;
+// Camera reads: ignore very short codes, and accept a code only after reading it twice in a row
+// within 1.5 s, so one-off misreads of background patterns are dropped.
+function camRead(raw){
+  const c=String(raw).replace(/[\x00-\x1f]/g,'').trim(),now=Date.now();
+  if(c.length<6)return false;
+  if(c!==cand||now-candAt>1500){cand=c;candN=0}
+  candN++;candAt=now;
+  if(candN<2)return false;
+  if(c===last&&now-lastAt<4000)return false;
+  last=c;lastAt=now;scan(c);return true;
+}
 function stopCam(){try{reader&&reader.reset()}catch(e){}reader=null;$('#camwrap').hidden=true;$('#cam').hidden=false}
 $('#cam').onclick=async()=>{
   if(!window.ZXing){toast('The barcode reader did not load.');return}
@@ -417,8 +430,7 @@ $('#cam').onclick=async()=>{
   $('#camwrap').hidden=false;$('#cam').hidden=true;
   try{
     await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}},$('#video'),res=>{
-      if(!res)return;const c=res.getText(),now=Date.now();
-      if(c===last&&now-lastAt<3000)return;last=c;lastAt=now;scan(c);
+      if(res)camRead(res.getText());
     });
   }catch(e){stopCam();toast(e&&e.name==='NotAllowedError'?'Camera permission was blocked. Allow the camera in your browser settings, or use Scan from file.':"Couldn't start the camera. Use Scan from file, or a USB scanner.")}
 };
