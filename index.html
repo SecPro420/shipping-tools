@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipping tools</title>
+<style>
+:root{color-scheme:light dark;--bg:#d6b07a;--panel:#fffaf0;--ink:#1b140c;--mute:#5a4630;--acc:#c8231a;--accink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1611;--panel:#2a2119;--ink:#f4ead8;--mute:#bfae94;--acc:#ff6a4d;--accink:#1b140c}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:clamp(28px,6vw,72px) max(5vw,16px)}
+h1{font-weight:800;font-size:clamp(34px,6vw,52px);line-height:1.05;margin:0 0 10px}
+p.lead{margin:0 0 32px;color:var(--mute);max-width:60ch}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+a.card{display:grid;gap:10px;align-content:start;background:var(--panel);color:var(--ink);text-decoration:none;border-radius:16px;padding:26px;box-shadow:0 10px 30px rgba(60,35,5,.18)}
+a.card:hover h2,a.card:focus-visible h2{color:var(--acc)}
+a.card:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+h2{margin:0;font-size:28px;font-weight:800;line-height:1.1}
+.card p{margin:0;color:var(--mute)}
+.go{justify-self:start;margin-top:8px;background:var(--acc);color:var(--accink);font-weight:800;border-radius:10px;padding:10px 18px}
+footer{margin-top:36px;color:var(--mute);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>Shipping tools</h1>
+<p class="lead">Two small tools for shipping orders. They run entirely in your browser: labels and order lists stay on your device and are never uploaded.</p>
+<div class="grid">
+<a class="card" href="label-to-pdf.html">
+<h2>Label to PDF</h2>
+<p>Turn a batch of shipping labels (PDFs or images) into one PDF with one label per page, sized for a 4×6 label printer or plain paper.</p>
+<span class="go">Open Label to PDF</span>
+</a>
+<a class="card" href="shipment-lookup.html">
+<h2>Shipment Lookup</h2>
+<p>Load your order list, then scan a label with a camera, phone or barcode scanner to see which order and items are in the package.</p>
+<span class="go">Open Shipment Lookup</span>
+</a>
+</div>
+<footer>Both tools also work offline: save the page (or the files from this repository) and open it from your computer.</footer>
+</main>
+</body>
+</html>

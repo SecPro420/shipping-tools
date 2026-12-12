@@ -1,0 +1,21 @@
+# Shipping tools
+
+Two browser-based tools for shipping orders. Each is a single HTML file that works online or fully offline. Labels and order lists stay on your device and are never uploaded.
+
+- **[Label to PDF](label-to-pdf.html)**: turn shipping labels (PDF, PNG, JPG, HEIC, TIFF and more) into one PDF with one label per page, for 4×6 label printers or plain paper.
+- **[Shipment Lookup](shipment-lookup.html)**: load an order list CSV, then scan a label (camera, phone, USB/Bluetooth scanner or label file) to see which order and items are in the package.
+
+## Use offline
+
+Download `label-to-pdf.html` or `shipment-lookup.html` and double-click it. It opens in Chrome, Edge, Safari or Firefox on Windows or Mac.
+
+## Bundled libraries
+
+These open-source libraries are built into the HTML files so the tools work offline:
+
+- [jsPDF](https://github.com/parallax/jsPDF) 2.5.1 (MIT)
+- [PDF.js](https://github.com/mozilla/pdf.js) 3.11.174 (Apache-2.0)
+- [heic2any](https://github.com/alexcorvi/heic2any) 0.0.4 (MIT), which includes libheif (LGPL-3.0)
+- [UTIF.js](https://github.com/photopea/UTIF.js) 3.1.0 (MIT)
+- [pako](https://github.com/nodeca/pako) 2.1.0 (MIT and Zlib)
+- [ZXing for JS](https://github.com/zxing-js/library) 0.21.3 (Apache-2.0)
