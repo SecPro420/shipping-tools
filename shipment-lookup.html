@@ -547,7 +547,10 @@ $('#csv').onchange=async e=>{
   }catch(err){toast(`Couldn't read ${f.name} as a CSV file.`)}
 };
 $('#maps').addEventListener('change',e=>{const s=e.target.closest('select');if(!s||!L)return;L.map[s.dataset.role]=+s.value;renderAll();if(!L.sample)save('list',L)});
-$('#listclear').onclick=async()=>{L=null;try{await db.del('list')}catch(e){}renderAll()};
+$('#listclear').onclick=async()=>{
+  // Removing the sample list also removes the sample scans, so its example numbers don't linger as "Not found".
+  if(L&&L.sample){H=H.filter(h=>!h.sample);save('hist',H);if(cur&&!H.some(h=>h.code===cur.code&&h.t===cur.t))cur=null}
+  L=null;try{await db.del('list')}catch(e){}renderAll()};
 $('#beep').onchange=e=>{prefs.beep=e.target.checked;save('prefs',prefs)};
 
 // barcode reading
