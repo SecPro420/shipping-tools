@@ -48,6 +48,8 @@ video.mirror{transform:scaleX(-1)}
 #camwrap.no video{outline:6px solid var(--acc);outline-offset:-6px}
 .guide{position:absolute;left:8%;right:8%;top:calc(50% - 22px);height:2px;background:var(--acc);box-shadow:0 0 8px var(--acc);pointer-events:none}
 #capture{position:absolute;left:10px;bottom:10px}
+#shotwrap{margin:10px 0 0}#shotwrap img{width:100%;border-radius:10px;display:block}#shotwrap img.mirror{transform:scaleX(-1)}
+#shotwrap figcaption{font-size:13px;color:var(--mute);margin-top:4px}
 #camstop{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;border-color:#fff}
 #result{display:grid;gap:16px;align-content:start}
 .meta{font-size:14px;color:var(--mute);margin:0}
@@ -110,6 +112,7 @@ th{color:var(--mute);font-weight:600}
 <label class="btn">Scan from file<input type="file" id="file" class="hid" accept="image/*,application/pdf,.pdf" multiple></label>
 </div>
 <div id="camwrap" hidden><video id="video" playsinline muted></video><div class="guide"></div><p id="camstat" role="status"></p><button id="capture" type="button" class="primary">Capture</button><button id="camstop" type="button">Stop camera</button></div>
+<figure id="shotwrap" hidden><img id="shot" alt="The last photo taken with Capture"><figcaption>Last photo taken. If the numbers look blurry here, hold the label farther from the camera.</figcaption></figure>
 <p id="busy" hidden></p>
 <p class="note">USB and Bluetooth scanners work anywhere on this page. Just scan.</p>
 <label class="chk"><input type="checkbox" id="beep" checked>Beep on scan</label>
@@ -571,8 +574,15 @@ function zxReady(){
 const imgData=cv=>cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,cv.width,cv.height);
 async function readCodes(cv,opts={}){
   await zxReady();
-  const r=await ZXingWASM.readBarcodes(imgData(cv),{formats:FORMATS,tryHarder:true,tryRotate:true,tryInvert:false,tryDownscale:true,maxNumberOfSymbols:8,...opts});
-  return[...new Set(r.filter(x=>x.isValid!==false&&x.text).map(x=>x.text.replace(/[\x00-\x1f]/g,'').trim()).filter(s=>s.length>=4))];
+  const r=await ZXingWASM.readBarcodes(imgData(cv),{formats:FORMATS,tryHarder:true,tryRotate:true,tryInvert:false,tryDownscale:true,maxNumberOfSymbols:8,textMode:'Plain',...opts});
+  return[...new Set(r.filter(x=>x.isValid!==false&&x.text).map(x=>cleanCode(x.text)).filter(s=>s.length>=4))];
+}
+// USPS barcodes hold "420" + the delivery ZIP code in front of the tracking number
+// (e.g. 420 54650 9400136208000372313284). Keep just the tracking number.
+function cleanCode(t){
+  const s=t.replace(/[\x00-\x1f]/g,'').replace(/^\]C1/,'').trim();
+  const m=/^420(\d{5}|\d{9})(9[1-5]\d{20}(?:\d{4}){0,3})$/.exec(s);
+  return m?m[2]:s;
 }
 // Text reader (Tesseract), fully offline: its worker, engine and English data come from this file.
 // The worker looks up the language data with fetch(), which is answered from the bundled copy.
@@ -587,11 +597,50 @@ function tess(){
   })().catch(e=>{tessP=null;throw e});
   return tessP;
 }
-async function readText(cv){
-  let src=cv;
-  if(Math.max(cv.width,cv.height)<2000){src=document.createElement('canvas');src.width=cv.width*2;src.height=cv.height*2;const c=src.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(cv,0,0,src.width,src.height)}
-  const w=await tess(),{data}=await w.recognize(src);
+// Clean up a camera photo for reading: enlarge small pictures, gray, stretch the contrast so the
+// paper is white and the ink black, then sharpen the edges to undo some of the webcam blur.
+function enhance(cv){
+  const k=Math.max(cv.width,cv.height)<2000?2:1,W=cv.width*k,H=cv.height*k;
+  const o=document.createElement('canvas');o.width=W;o.height=H;
+  const c=o.getContext('2d',{willReadFrequently:true});c.imageSmoothingQuality='high';c.drawImage(cv,0,0,W,H);
+  const id=c.getImageData(0,0,W,H),d=id.data,n=W*H,g=new Float32Array(n),hist=new Uint32Array(256);
+  for(let i=0,j=0;i<n;i++,j+=4){const v=(d[j]*.299+d[j+1]*.587+d[j+2]*.114)|0;g[i]=v;hist[v]++}
+  let lo=0,hi=255,acc=0;for(let v=0;v<256;v++){acc+=hist[v];if(acc>n*.02){lo=v;break}}
+  acc=0;for(let v=255;v>=0;v--){acc+=hist[v];if(acc>n*.02){hi=v;break}}
+  const sc=255/Math.max(20,hi-lo),a=1.6,r=Math.max(1,k);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=y*W+x,xl=x>=r?i-r:i,xr=x<W-r?i+r:i,yu=y>=r?i-r*W:i,yd=y<H-r?i+r*W:i;
+    let v=g[i]+a*(g[i]-(g[xl]+g[xr]+g[yu]+g[yd])/4);
+    v=(v-lo)*sc;v=v<0?0:v>255?255:v;const j=i*4;d[j]=d[j+1]=d[j+2]=v;
+  }
+  c.putImageData(id,0,0);return o;
+}
+async function readText(cv,psm){
+  const w=await tess();
+  try{await w.setParameters({tessedit_pageseg_mode:String(psm||3)})}catch(e){}
+  const{data}=await w.recognize(cv);
   return data&&data.text||'';
+}
+// Blurry photos often get a digit or two wrong. Compare each number-like line with the tracking
+// numbers in the order list and accept the closest one when it is clearly closest.
+function fuzzyMatch(text){
+  const digi=s=>s.replace(/O/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2').replace(/G/g,'6');
+  const cands=[];for(const l of text.split(/\n+/)){const n=norm(l);if(n.length>=10){cands.push(n);const dg=digi(n);if(dg!==n)cands.push(dg)}}
+  if(!cands.length)return null;
+  // smallest edit distance between token t and any part of candidate s
+  const sub=(t,s)=>{let p=new Array(s.length+1).fill(0),q=new Array(s.length+1);
+    for(let i=1;i<=t.length;i++){q[0]=i;for(let j=1;j<=s.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(t[i-1]===s[j-1]?0:1));[p,q]=[q,p]}
+    return Math.min(...p)};
+  let best=null,bd=1e9,second=1e9;
+  for(const[tok,keys]of idx){if(tok.length<10)continue;
+    let dd=1e9;for(const s of cands)dd=Math.min(dd,sub(tok,s));
+    const key=[...keys].join('|');
+    if(dd<bd){if(best&&best!==key)second=bd;bd=dd;best=key}else if(key!==best&&dd<second)second=dd;
+  }
+  if(!best)return null;
+  const tokLen=[...idx].filter(([t,k])=>[...k].join('|')===best).reduce((m,[t])=>Math.max(m,t.length),0);
+  const allow=Math.max(1,Math.floor(tokLen*.15));
+  return bd<=allow&&second-bd>=2?best.split('|'):null;
 }
 // Match printed text against the order list: whole text, then each line, also with common
 // misreads fixed (O→0, I/l→1, S→5, B→8) for number-like lines.
@@ -604,29 +653,34 @@ function textMatches(text){
   return[...keys];
 }
 function bestTextCandidate(text){
-  return text.split(/\n+/).map(l=>l.trim()).filter(l=>(norm(l).match(/\d/g)||[]).length>=10).sort((a,b)=>norm(b).length-norm(a).length)[0]||'';
+  // only lines that look like a clean tracking number (mostly digits), not misread garble
+  return text.split(/\n+/).map(l=>l.trim()).filter(l=>{const n=norm(l),dg=(n.match(/\d/g)||[]).length;return dg>=10&&dg>=n.length*.85}).sort((a,b)=>norm(b).length-norm(a).length)[0]||'';
 }
 // Read one picture: barcodes first; if none match the order list, read the printed text too.
-async function analyze(cv,where){
+async function analyze(cv,where,extra=[]){
   busy(`Reading barcodes in ${where}…`);await new Promise(r=>setTimeout(r,20));
-  let codes=[];
-  try{codes=await readCodes(cv)}catch(e){}
-  if(!codes.length&&Math.max(cv.width,cv.height)<1800){
-    const up=document.createElement('canvas');up.width=cv.width*2;up.height=cv.height*2;
-    const c=up.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(cv,0,0,up.width,up.height);
-    try{codes=await readCodes(up)}catch(e){}
-  }
+  let codes=[],en=null;
+  const tryCodes=async c=>{try{const r=await readCodes(c);r.forEach(x=>codes.includes(x)||codes.push(x))}catch(e){}};
+  const hasHit=()=>codes.some(c=>lookup(c).some(k=>ships.has(k)));
+  for(const c of[cv,...extra]){await tryCodes(c);if(hasHit())break}
+  if(!hasHit()){en=enhance(cv);await tryCodes(en)}
   const hits=codes.filter(c=>lookup(c).some(k=>ships.has(k)));
   if(hits.length){[...new Map(hits.map(c=>[lookup(c).join('|'),c])).values()].forEach(c=>scan(c));return true}
   busy(`Reading the printed numbers in ${where}… this can take a few seconds`);
   let text='';
-  try{text=await readText(cv)}catch(e){}
-  const keys=textMatches(text);
-  if(keys.length){keys.forEach(k=>{const s=ships.get(k);scan(s.trk||s.ord,'text')});return true}
+  // cleaned-up photo with normal page reading, then "find scattered text" mode, then the raw photo
+  for(const[c,psm]of[[en||enhance(cv),3],[en||cv,11],[cv,3]]){
+    let t='';try{t=await readText(c,psm)}catch(e){break}
+    text+='\n'+t;
+    const keys=textMatches(text);
+    if(keys.length){keys.forEach(k=>{const s=ships.get(k);scan(s.trk||s.ord,'text')});return true}
+    const fz=fuzzyMatch(text);
+    if(fz){fz.forEach(k=>{const s=ships.get(k);if(s)scan(s.trk||s.ord,'text')});return true}
+  }
   if(codes.length){scan(codes.sort((a,b)=>b.length-a.length)[0]);return true}
   const cand=bestTextCandidate(text);
   if(cand){scan(cand,'text');return true}
-  toast(`Couldn't find a barcode or tracking number in ${where}. Try a closer, sharper photo with the whole label in view.`);
+  toast(`Couldn't find a barcode or tracking number in ${where}. Try a sharper photo with the whole label in view.`);
   return false;
 }
 function toCanvas(src,w=src.width,h=src.height){
@@ -719,15 +773,34 @@ async function readFrame(){
 }
 async function loop(){if(!stream)return;if(!capturing){try{for(const c of await readFrame()){lastSeen=Date.now();camRead(c)}}catch(e){}}loopT=setTimeout(loop,60)}
 // Capture: the camera's full-resolution still where the browser offers one, else the current frame.
+// Sharpness of the middle of a picture: how strongly neighbouring pixels differ.
+function sharpness(cv){
+  const W=cv.width,H=cv.height,x0=W>>2,y0=H>>2,w=W>>1,h=H>>1;
+  const d=cv.getContext('2d',{willReadFrequently:true}).getImageData(x0,y0,w,h).data;let s=0;
+  for(let y=0;y<h-1;y+=2)for(let x=0;x<w-1;x+=2){const i=(y*w+x)*4,a=d[i+1],b=d[i+5],c=d[i+w*4+1];s+=(a-b)*(a-b)+(a-c)*(a-c)}
+  return s;
+}
+function showShot(cv,mirror){
+  const im=$('#shot');im.src=cv.toDataURL('image/jpeg',.85);im.classList.toggle('mirror',!!mirror);$('#shotwrap').hidden=false;
+}
 $('#capture').onclick=async()=>{
   if(!stream||capturing)return;capturing=true;const btn=$('#capture');btn.disabled=true;
-  camStatus('Reading the photo…');
+  camStatus('Hold still… taking the photo');
   try{
-    let cv=null;const tr=stream.getVideoTracks()[0];
-    if(window.ImageCapture){try{const blob=await new ImageCapture(tr).takePhoto();const bmp=await createImageBitmap(blob);cv=toCanvas(bmp);bmp.close&&bmp.close()}catch(e){cv=null}}
-    if(!cv){const v=$('#video');cv=document.createElement('canvas');cv.width=v.videoWidth;cv.height=v.videoHeight;cv.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0)}
-    const ok=await analyze(cv,'the photo');busy('');
-    camStatus(ok?'Done. Capture another label, or click Stop camera.':"Couldn't read that photo. Move a little closer, keep it still, and Capture again.");
+    // Take 8 frames over about a second and keep the sharpest, so a shaky moment doesn't spoil it.
+    const v=$('#video');let best=null,bestS=-1;
+    for(let i=0;i<8;i++){
+      const f=document.createElement('canvas');f.width=v.videoWidth;f.height=v.videoHeight;
+      f.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0);
+      const s=sharpness(f);if(s>bestS){bestS=s;best=f}
+      await new Promise(r=>setTimeout(r,120));
+    }
+    const extra=[];const tr=stream.getVideoTracks()[0];
+    if(window.ImageCapture){try{const blob=await new ImageCapture(tr).takePhoto();const bmp=await createImageBitmap(blob);if(bmp.width>best.width)extra.push(toCanvas(bmp));bmp.close&&bmp.close()}catch(e){}}
+    showShot(best,v.classList.contains('mirror'));
+    camStatus('Reading the photo…');
+    const ok=await analyze(best,'the photo',extra);busy('');
+    camStatus(ok?'Done. Capture another label, or click Stop camera.':"Couldn't read it. Check the photo below: if it's blurry, hold the label farther away (30–50 cm, 1–1½ ft), in bright light, and Capture again.");
     flash(ok&&cur&&lookup(cur.code).some(k=>ships.has(k)));
   }finally{capturing=false;btn.disabled=false}
 };
@@ -748,9 +821,9 @@ async function startCam(mode){
   try{await zxReady()}catch(e){if(!bd){stopCam();toast('The barcode reader did not load.');return}}
   camStart=Date.now();lastSeen=0;
   const size=`(Camera: ${v.videoWidth||set.width||'?'}×${v.videoHeight||set.height||'?'})`;
-  camStatus(mode==='photo'?`Hold the label steady, then click Capture. ${size}`:`Looking for a barcode… hold it across the red line, or click Capture. ${size}`);
+  camStatus(mode==='photo'?`Hold the label 30–50 cm (1–1½ ft) from the camera, in good light, then click Capture. ${size}`:`Looking for a barcode… hold it across the red line, or click Capture. ${size}`);
   clearInterval(tipTimer);
-  tipTimer=setInterval(()=>{if(stream&&!capturing&&Date.now()-Math.max(lastSeen,camStart)>8000)camStatus("Can't read it live yet. Hold the label still and click Capture: that reads the barcode and the printed number from a full photo.")},1000);
+  tipTimer=setInterval(()=>{if(stream&&!capturing&&Date.now()-Math.max(lastSeen,camStart)>8000)camStatus("Can't read it live yet. Hold the label 30–50 cm (1–1½ ft) away and click Capture: that reads the barcode and the printed number from a photo.")},1000);
   loop();
 }
 $('#camstop').onclick=stopCam;
